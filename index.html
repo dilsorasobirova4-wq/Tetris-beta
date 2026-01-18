@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Tetris</title>
+<style>
+body{
+  margin:0;
+  background:#111;
+  color:#0f0;
+  font-family:Arial;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+}
+canvas{
+  background:#000;
+  border:3px solid #0f0;
+}
+.controls, .top{
+  display:flex;
+  gap:10px;
+  margin:8px;
+}
+button{
+  background:#000;
+  color:#0f0;
+  border:2px solid #0f0;
+  padding:8px 12px;
+  font-size:16px;
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>Score: <span id="score">0</span></div>
+  <div>Level: <span id="level">1</span></div>
+  <div>Record: <span id="record">0</span></div>
+</div>
+
+<canvas id="tetris" width="240" height="400"></canvas>
+
+<div class="controls">
+  <button onclick="move(-1)">⬅️</button>
+  <button onclick="rotate()">🔄</button>
+  <button onclick="move(1)">➡️</button>
+  <button onclick="drop()">⬇️</button>
+  <button onclick="togglePause()">⏸</button>
+</div>
+
+<script>
+const canvas=document.getElementById("tetris");
+const ctx=canvas.getContext("2d");
+ctx.scale(20,20);
+
+const arena=Array.from({length:20},()=>Array(12).fill(0));
+
+const colors=[null,"cyan","blue","orange","yellow","green","purple","red"];
+const pieces={
+  T:[[0,1,0],[1,1,1]],
+  O:[[2,2],[2,2]],
+  L:[[0,0,3],[3,3,3]],
+  J:[[4,0,0],[4,4,4]],
+  I:[[5,5,5,5]],
+  S:[[0,6,6],[6,6,0]],
+  Z:[[7,7,0],[0,7,7]]
+};
+
+let score=0, level=1;
+let record=localStorage.getItem("tetrisRecord")||0;
+document.getElementById("record").innerText=record;
+
+const player={pos:{x:0,y:0},matrix:null};
+let paused=false;
+
+function createPiece(){
+  const t="TOLJISZ";
+  return pieces[t[Math.floor(Math.random()*t.length)]];
+}
+
+function reset(){
+  player.matrix=createPiece();
+  player.pos.y=0;
+  player.pos.x=(arena[0].length/2|0)-(player.matrix[0].length/2|0);
+  if(collide()){
+    arena.forEach(r=>r.fill(0));
+    if(score>record){
+      record=score;
+      localStorage.setItem("tetrisRecord",record);
+      document.getElementById("record").innerText=record;
+    }
+    score=0; level=1;
+    updateInfo();
+  }
+}
+
+function collide(){
+  for(let y=0;y<player.matrix.length;y++)
+  for(let x=0;x<player.matrix[y].length;x++)
+    if(player.matrix[y][x]!==0 &&
+      (arena[y+player.pos.y] &&
+       arena[y+player.pos.y][x+player.pos.x])!==0)
+      return true;
+  return false;
+}
+
+function merge(){
+  player.matrix.forEach((r,y)=>r.forEach((v,x)=>{
+    if(v) arena[y+player.pos.y][x+player.pos.x]=v;
+  }));
+}
+
+function arenaSweep(){
+  for(let y=arena.length-1;y>=0;y--){
+    if(arena[y].every(v=>v!==0)){
+      arena.splice(y,1);
+      arena.unshift(Array(12).fill(0));
+      score+=10;
+      if(score%50===0){
+        level++;
+        dropInterval=Math.max(150,700-level*80);
+      }
+    }
+  }
+  updateInfo();
+}
+
+function rotate(){
+  const m=player.matrix;
+  for(let y=0;y<m.length;y++)
+    for(let x=0;x<y;x++)
+      [m[x][y],m[y][x]]=[m[y][x],m[x][y]];
+  m.forEach(r=>r.reverse());
+  if(collide()) m.forEach(r=>r.reverse());
+}
+
+function move(d){
+  player.pos.x+=d;
+  if(collide()) player.pos.x-=d;
+}
+
+function drop(){
+  player.pos.y++;
+  if(collide()){
+    player.pos.y--;
+    merge();
+    arenaSweep();
+    reset();
+  }
+  dropCounter=0;
+}
+
+let dropCounter=0, dropInterval=700, lastTime=0;
+
+function update(time=0){
+  if(paused) return requestAnimationFrame(update);
+  const delta=time-lastTime;
+  lastTime=time;
+  dropCounter+=delta;
+  if(dropCounter>dropInterval) drop();
+  draw();
+  requestAnimationFrame(update);
+}
+
+function draw(){
+  ctx.fillStyle="#000";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawMatrix(arena,{x:0,y:0});
+  drawMatrix(player.matrix,player.pos);
+}
+
+function drawMatrix(m,o){
+  m.forEach((r,y)=>r.forEach((v,x)=>{
+    if(v){
+      ctx.fillStyle=colors[v];
+      ctx.fillRect(x+o.x,y+o.y,1,1);
+    }
+  }));
+}
+
+function updateInfo(){
+  document.getElementById("score").innerText=score;
+  document.getElementById("level").innerText=level;
+}
+
+function togglePause(){ paused=!paused; }
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft") move(-1);
+  if(e.key==="ArrowRight") move(1);
+  if(e.key==="ArrowDown") drop();
+  if(e.key==="ArrowUp") rotate();
+  if(e.key===" ") togglePause();
+});
+
+reset(); update();
+</script>
+</body>
+</html>
